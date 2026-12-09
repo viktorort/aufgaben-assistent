@@ -1,0 +1,40 @@
+# Immer verschluesselt. Achtung: Apache prueft das Passwort, bevor diese Regel
+# an der Reihe ist - ein Aufruf ohne https sendet es also einmal im Klartext,
+# bevor umgeleitet wird. Dagegen hilft der HSTS-Kopf weiter unten (ab dem
+# ersten verschluesselten Besuch) und eine Weiterleitung im KAS (ab sofort,
+# fuer jeden Erstaufruf).
+# Hinter dem Lastverteiler steht die Angabe im Kopf X-Forwarded-Proto.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+# Passwortschutz vor der gesamten Seite. Die Datei mit den Zugangsdaten liegt
+# eine Ebene ueber der Web-Wurzel und ist damit nicht abrufbar.
+AuthType Basic
+AuthName "Aufgaben"
+AuthUserFile /www/htdocs/PLATZHALTER/.htpasswd
+Require valid-user
+
+# Keine Verzeichnisauflistung.
+Options -Indexes
+
+# Unsere Seite ist die Startseite, nicht die vom Anbieter vorgelegte index.htm.
+DirectoryIndex index.html
+
+# Weder Konfiguration noch Passwortdatei sind abrufbar - auch dann nicht,
+# wenn PHP einmal nicht laufen sollte.
+<FilesMatch "^(aufgaben-konfig\.php|\.htpasswd)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "no-referrer"
+  # Nach dem ersten verschluesselten Besuch fragt der Browser ein Jahr lang
+  # gar nicht mehr unverschluesselt an - auch nicht, wenn die Adresse ohne
+  # https eingetippt wird.
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>

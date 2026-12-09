@@ -1,0 +1,197 @@
+{
+  "id": "<WORKFLOW_ID>",
+  "name": "aufgaben-impuls-taeglich",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "plan",
+      "name": "Zeitplan 6:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hand",
+      "name": "Von Hand ausloesen",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        280
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/impuls",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "holen",
+      "name": "Impuls holen",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        180
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select impuls_taeglich() as impuls",
+        "options": {}
+      }
+    },
+    {
+      "id": "uebersicht",
+      "name": "Uebersicht senden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        460,
+        180
+      ],
+      "parameters": {
+        "chatId": "<TELEGRAM_CHAT_ID>",
+        "text": "={{ $json.impuls.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "teilen",
+      "name": "Aufgaben aufteilen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        180
+      ],
+      "parameters": {
+        "jsCode": "// Je Aufgabe ein Item: der Telegram-Knoten sendet dann eine eigene\n// Nachricht mit drei Knoepfen. Ohne Aufgaben entstehen keine Items und\n// der Knoten laeuft nicht.\nconst impuls = $('Impuls holen').first().json.impuls || {};\nreturn (impuls.aufgaben || []).map(a => ({ json: a }));"
+      }
+    },
+    {
+      "id": "knopf-nachricht-senden",
+      "name": "Knopf-Nachricht senden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        180
+      ],
+      "parameters": {
+        "chatId": "<TELEGRAM_CHAT_ID>",
+        "text": "={{ $json.nr + '. ' + $json.titel }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "erledigt",
+                    "additionalFields": {
+                      "callback_data": "={{ 'erledigt:' + $json.id }}"
+                    }
+                  },
+                  {
+                    "text": "morgen",
+                    "additionalFields": {
+                      "callback_data": "={{ 'morgen:' + $json.id }}"
+                    }
+                  },
+                  {
+                    "text": "Woche",
+                    "additionalFields": {
+                      "callback_data": "={{ 'woche:' + $json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Zeitplan 6:30": {
+      "main": [
+        [
+          {
+            "node": "Impuls holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Von Hand ausloesen": {
+      "main": [
+        [
+          {
+            "node": "Impuls holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Impuls holen": {
+      "main": [
+        [
+          {
+            "node": "Uebersicht senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uebersicht senden": {
+      "main": [
+        [
+          {
+            "node": "Aufgaben aufteilen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgaben aufteilen": {
+      "main": [
+        [
+          {
+            "node": "Knopf-Nachricht senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Berlin"
+  }
+}

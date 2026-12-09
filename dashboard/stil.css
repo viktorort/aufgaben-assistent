@@ -1,0 +1,199 @@
+/* Aufgaben-Dashboard. Eine Spalte, Telefon zuerst.
+   Kuehles Papier statt warmem Creme, eine Schriftfamilie, keine Karten. */
+
+:root {
+  --grund:     #EDEEE9;
+  --flaeche:   #F7F8F5;
+  --tinte:     #1E2A32;
+  --gedaempft: #5C6A72;
+  --linie:     #D5D8D0;
+  --frist:     #1F4E6B;
+  --spaet:     #7B2D3B;
+  --rand:      1.25rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund:     #14181A;
+    --flaeche:   #1C2225;
+    --tinte:     #E6E9E4;
+    --gedaempft: #93A0A4;
+    --linie:     #2B3337;
+    --frist:     #7FB3D5;
+    --spaet:     #D98391;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 2rem var(--rand) 5rem;
+  background: var(--grund);
+  color: var(--tinte);
+  font: 400 1rem/1.5 "IBM Plex Sans", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-size-adjust: 100%;
+}
+
+main { max-width: 34rem; margin: 0 auto; }
+
+/* --- Kopf ---------------------------------------------------------------- */
+
+#erfassen { display: flex; gap: .5rem; }
+
+#zuruf {
+  flex: 1;
+  min-width: 0;
+  padding: .7rem .8rem;
+  border: 1px solid var(--linie);
+  background: var(--flaeche);
+  color: inherit;
+  font: inherit;
+  border-radius: 2px;
+}
+#zuruf::placeholder { color: var(--gedaempft); }
+#zuruf:focus-visible, button:focus-visible, .zeile button:focus-visible {
+  outline: 2px solid var(--frist);
+  outline-offset: 1px;
+}
+
+button {
+  padding: .7rem 1rem;
+  border: 1px solid var(--tinte);
+  background: var(--tinte);
+  color: var(--grund);
+  font: inherit;
+  border-radius: 2px;
+  cursor: pointer;
+}
+button:hover { opacity: .88; }
+
+/* Die draengendste Aufgabe als ganzer Satz - der einzige grosse Moment. */
+.drang { margin: 1.75rem 0 0; }
+.drang .satz {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+.heroschalter { grid-column: auto; margin-top: .6rem; }
+.heroschalter .erledigt { color: var(--tinte); font-weight: 600; }
+.drang .seit { color: var(--spaet); }
+.drang.ruhig .seit { color: var(--frist); }
+
+.stand {
+  margin: .4rem 0 0;
+  color: var(--gedaempft);
+  font-size: .85rem;
+}
+
+/* --- Abschnitte ---------------------------------------------------------- */
+
+section { margin-top: 2.25rem; }
+
+section h2 {
+  margin: 0 0 .5rem;
+  padding-bottom: .3rem;
+  border-bottom: 1px solid var(--linie);
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--gedaempft);
+}
+section h2 .zahl { float: right; font-weight: 400; }
+
+.zeile {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr;
+  gap: .1rem .6rem;
+  padding: .7rem 0;
+  border-bottom: 1px solid var(--linie);
+}
+.zeile:last-child { border-bottom: 0; }
+
+.haken {
+  grid-row: 1 / span 3;
+  align-self: start;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--gedaempft);
+  background: transparent;
+  color: var(--tinte);
+  border-radius: 2px;
+  cursor: pointer;
+  /* Daumengerecht, ohne das Raster zu sprengen. */
+  position: relative;
+}
+.haken::after {
+  content: "";
+  position: absolute;
+  inset: -.6rem;
+}
+.haken:hover { border-color: var(--tinte); }
+
+.titel { margin: 0; }
+.wartend .titel { color: var(--gedaempft); }
+
+.zusatz {
+  margin: .1rem 0 0;
+  color: var(--gedaempft);
+  font-size: .85rem;
+}
+.zusatz .spaet { color: var(--spaet); }
+
+.grund {
+  margin: .15rem 0 0;
+  font-style: italic;
+  font-size: .9rem;
+  color: var(--gedaempft);
+}
+
+.schalter {
+  grid-column: 2;
+  margin-top: .35rem;
+  display: flex;
+  gap: 1rem;
+}
+.schalter button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--frist);
+  font-size: .85rem;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+/* Erledigte Zeile verschwindet mit einer kurzen Bewegung, die zeigt, was
+   passiert ist - Bewegung nur als Antwort auf eine Handlung. */
+.zeile.weg {
+  overflow: hidden;
+  animation: weg .28s ease-in forwards;
+}
+@keyframes weg {
+  to { opacity: 0; transform: translateX(1.5rem); max-height: 0; padding: 0; border-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zeile.weg { animation: none; display: none; }
+}
+
+/* --- Leere Seite und Meldungen ------------------------------------------- */
+
+.leer, .meldung { margin-top: 2rem; color: var(--gedaempft); }
+.meldung { color: var(--spaet); }
+.meldung button { margin-left: .6rem; }
+
+.bereiche { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+.bereiche button {
+  padding: .3rem .6rem;
+  border: 1px solid var(--linie);
+  background: var(--flaeche);
+  color: var(--gedaempft);
+  font-size: .85rem;
+}
+.bereiche button[aria-pressed="true"] {
+  border-color: var(--tinte);
+  color: var(--tinte);
+}

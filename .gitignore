@@ -1,0 +1,6 @@
+dashboard/aufgaben-konfig.php
+.env*
+!.env.example
+*.key
+node_modules/
+.DS_Store

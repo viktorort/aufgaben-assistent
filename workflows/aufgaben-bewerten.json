@@ -1,0 +1,273 @@
+{
+  "id": "<WORKFLOW_ID>",
+  "name": "aufgaben-bewerten",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "plan",
+      "name": "Zeitplan 5:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 5 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hand",
+      "name": "Von Hand ausloesen",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        280
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/bewerten",
+        "authentication": "headerAuth",
+        "options": {},
+        "responseMode": "lastNode"
+      }
+    },
+    {
+      "id": "liste",
+      "name": "Liste holen",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        180
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select bewertung_liste() as liste",
+        "options": {}
+      }
+    },
+    {
+      "id": "if-leer",
+      "name": "Gibt es was zu bewerten?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        180
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "l1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ ($json.liste || []).length > 0 }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "anfrage",
+      "name": "Anfrage bauen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Anfrage an das Modell fuer die Rangfolge (Spec 5.2).\nconst liste = $input.first().json.liste || [];\n\nconst schema = {\n  type: 'object',\n  properties: {\n    rangliste: {\n      type: 'array',\n      items: {\n        type: 'object',\n        properties: {\n          id:    { type: 'integer' },\n          rang:  { type: 'integer' },\n          grund: { type: 'string', maxLength: 100 }\n        },\n        required: ['id', 'rang', 'grund'],\n        additionalProperties: false\n      }\n    }\n  },\n  required: ['rangliste'],\n  additionalProperties: false\n};\n\nconst system = [\n  'Du ordnest offene Aufgaben nach ihrer Dringlichkeit. Heute ist ' + $now.toFormat('yyyy-MM-dd') + '.',\n  'Alle Aufgaben mit akuter Frist sind bereits anderswo einsortiert; du bewertest nur den Rest.',\n  'Setze nach oben, was andere Arbeit blockiert, was lange liegt, was in wenigen Minuten vom Tisch ist,',\n  'und was eine kuenftige Frist hat, die bald naeher kommt.',\n  'Gib jeder Aufgabe einen fortlaufenden Rang ab 1 und einen Grund von hoechstens 100 Zeichen.',\n  'Der Grund steht spaeter im Dashboard unter der Aufgabe, schreibe ihn also fuer einen Leser,',\n  'nicht als Begruendung an dich selbst. Jede Aufgabe aus der Liste kommt genau einmal vor.'\n].join('\\n');\n\nreturn [{ json: { anfrage: {\n  model: 'claude-opus-5-5',\n  max_tokens: 16000,\n  output_config: { effort: 'low', format: { type: 'json_schema', schema: schema } },\n  system: system,\n  messages: [{ role: 'user', content: JSON.stringify(liste) }]\n} } }];"
+      }
+    },
+    {
+      "id": "ki",
+      "name": "KI bewerten",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.anfrage) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "lesen",
+      "name": "Rangliste lesen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Die Rangliste aus der Modellantwort holen. Unlesbares bricht den Lauf ab,\n// damit lieber die alten Raenge stehen bleiben als falsche geschrieben werden.\nconst a = $input.first().json;\nconst text = (a.content || []).map(t => t.text || '').join('');\nconst geparst = JSON.parse(text);\nif (!geparst || !Array.isArray(geparst.rangliste)) {\n  throw new Error('Antwort ohne rangliste');\n}\nreturn [{ json: { antwort: geparst } }];"
+      }
+    },
+    {
+      "id": "setzen",
+      "name": "Raenge setzen",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1340,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select rang_setzen($1::jsonb) as ergebnis",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.antwort) }}"
+        }
+      }
+    },
+    {
+      "id": "leer-marke",
+      "name": "Leerlauf vermerken",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select lauf_vermerken(0) as gelaufen_am",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Zeitplan 5:30": {
+      "main": [
+        [
+          {
+            "node": "Liste holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Von Hand ausloesen": {
+      "main": [
+        [
+          {
+            "node": "Liste holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Liste holen": {
+      "main": [
+        [
+          {
+            "node": "Gibt es was zu bewerten?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gibt es was zu bewerten?": {
+      "main": [
+        [
+          {
+            "node": "Anfrage bauen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leerlauf vermerken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anfrage bauen": {
+      "main": [
+        [
+          {
+            "node": "KI bewerten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KI bewerten": {
+      "main": [
+        [
+          {
+            "node": "Rangliste lesen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rangliste lesen": {
+      "main": [
+        [
+          {
+            "node": "Raenge setzen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Berlin"
+  }
+}

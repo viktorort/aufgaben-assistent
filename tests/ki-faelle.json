@@ -1,0 +1,61 @@
+[
+  { "nr": "f01",
+    "original": "Fahrradinspektion",
+    "was": "kurze Aufgabe ohne erfundene Frist",
+    "bedingung": ".aufgabe.aufwand == \"kurz\" and .aufgabe.faellig_am == null and (.aufgabe.titel | length) <= 80" },
+
+  { "nr": "f02",
+    "original": "Bis Freitag das Angebot an Meier rausschicken",
+    "was": "Frist aus Wochentag erkannt, innerhalb der naechsten sieben Tage",
+    "bedingung": ".aufgabe.faellig_am != null" },
+
+  { "nr": "f03",
+    "original": "warte noch auf die Rueckmeldung vom Schreiner",
+    "was": "als wartend erkannt, mit Angabe auf wen",
+    "bedingung": ".aufgabe.status == \"wartet\" and .aufgabe.wartet_auf != null" },
+
+  { "nr": "f04",
+    "original": "Jahresplanung fuer 2026 zusammenstellen und an das Team schicken",
+    "was": "groesserer Aufwand erkannt",
+    "bedingung": ".aufgabe.aufwand == \"gross\" or .aufgabe.aufwand == \"mittel\"" },
+
+  { "nr": "f05",
+    "original": "Mal ueber den Wochenendausflug nachdenken",
+    "was": "keine erfundene Frist",
+    "bedingung": ".aufgabe.faellig_am == null" },
+
+  { "nr": "f06",
+    "original": "Vereinszeitung Korrektur lesen bis 2.11.2026",
+    "was": "ausdrueckliches Datum uebernommen",
+    "bedingung": ".aufgabe.faellig_am == \"2026-11-02\"" },
+
+  { "nr": "f07",
+    "original": "Protokoll vom Vereinstreffen an Herrn Beispiel schicken",
+    "was": "Titel als Handlung, Bereich erkannt",
+    "bedingung": "(.aufgabe.titel | length) > 5 and (.aufgabe.titel | length) <= 80 and .aufgabe.bereich != null" },
+
+  { "nr": "f08",
+    "original": "Reifen wechseln lassen, Termin in der Werkstatt holen",
+    "was": "ein konkreter naechster Schritt",
+    "bedingung": "(.aufgabe.titel | test(\"(?i)termin|werkstatt|reifen\"))" },
+
+  { "nr": "f09",
+    "original": "Vortragsfolien fuer die Fachtagung fertig machen, Frist ist der 30.11.2026",
+    "was": "Datum und Bereich Vortrag",
+    "bedingung": ".aufgabe.faellig_am == \"2026-11-30\"" },
+
+  { "nr": "f10",
+    "original": "Blumen fuer die Nachbarin kaufen",
+    "was": "kurze private Aufgabe",
+    "bedingung": ".aufgabe.aufwand == \"kurz\" or .aufgabe.aufwand == \"mittel\"" },
+
+  { "nr": "f11",
+    "original": "Pi-hole Sperrlisten pruefen und aufraeumen",
+    "was": "technische Aufgabe, Titel als Handlung",
+    "bedingung": "(.aufgabe.titel | length) <= 80 and .aufgabe.status == \"offen\"" },
+
+  { "nr": "f12",
+    "original": "Angebot vom Maler liegt noch bei ihm, nachfassen wenn bis Monatsende nichts kommt",
+    "was": "wartend oder mit Frist, aber nicht beides leer",
+    "bedingung": ".aufgabe.status == \"wartet\" or .aufgabe.faellig_am != null" }
+]

@@ -1,0 +1,489 @@
+{
+  "id": "<WORKFLOW_ID>",
+  "name": "aufgaben-api",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "wh-lesen",
+      "name": "GET aufgaben",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "v1/aufgaben",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "db-lesen",
+      "name": "Dashboard-Stand holen",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select dashboard_json($1) as antwort",
+        "options": {
+          "queryReplacement": "={{ [$json.query.bereich || \"\"] }}"
+        }
+      }
+    },
+    {
+      "id": "aw-lesen",
+      "name": "Antwort lesen",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.antwort }}",
+        "options": {
+          "responseCode": "={{ $json.antwort.code || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "wh-anlegen",
+      "name": "POST aufgabe",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/aufgabe",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "db-anlegen",
+      "name": "Aufgabe anlegen",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput",
+      "position": [
+        900,
+        220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select api_aufgabe_anlegen($1::jsonb) as antwort",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.body || {}) }}"
+        }
+      }
+    },
+    {
+      "id": "aw-anlegen",
+      "name": "Antwort anlegen",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        220
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.antwort }}",
+        "options": {
+          "responseCode": "={{ $json.antwort.code || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "wh-aktion",
+      "name": "POST aufgabe aktion",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        440
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/aufgabe/aktion",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "db-aktion",
+      "name": "Aktion ausfuehren",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        440
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select api_aufgabe_aktion($1::jsonb) as antwort",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.body || {}) }}"
+        }
+      }
+    },
+    {
+      "id": "aw-aktion",
+      "name": "Antwort Aktion",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        440
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.antwort }}",
+        "options": {
+          "responseCode": "={{ $json.antwort.code || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "if-rohtext",
+      "name": "Hat Rohtext?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        180,
+        220
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ ($json.body.original || '').trim().length > 0 }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ki-einordnen",
+      "name": "KI einordnen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        480,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.anfrage) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "rumpf-ki",
+      "name": "Rumpf aus KI-Antwort",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Baut aus der KI-Antwort den Rumpf, den die Datenbankfunktion erwartet.\nconst anfrage = $('POST aufgabe').first().json.body;\nconst antwort = $input.first().json;\nlet felder;\ntry {\n  const text = (antwort.content || []).map(t => t.text || '').join('');\n  felder = JSON.parse(text);\n} catch (e) {\n  // Unlesbare Antwort wie einen Ausfall behandeln: lieber unsortiert als verloren.\n  felder = { titel: anfrage.original.slice(0, 80), bereich: 'Unsortiert', eingeordnet: false };\n}\nfelder.original = anfrage.original;\nif (felder.eingeordnet === undefined) felder.eingeordnet = true;\nreturn [{ json: { body: {\n  felder,\n  quelle: anfrage.quelle || 'telegram',\n  quelle_kennung: anfrage.quelle_kennung || null\n} } }];"
+      }
+    },
+    {
+      "id": "rumpf-notfall",
+      "name": "Rumpf ohne KI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Die KI war nicht erreichbar. Der Zuruf wird trotzdem erfasst, nur\n// unsortiert - ein Zuruf darf nie verloren gehen (Spec 9).\nconst anfrage = $('POST aufgabe').first().json.body;\nreturn [{ json: { body: {\n  felder: {\n    titel: anfrage.original.slice(0, 80),\n    original: anfrage.original,\n    bereich: 'Unsortiert',\n    eingeordnet: false\n  },\n  quelle: anfrage.quelle || 'telegram',\n  quelle_kennung: anfrage.quelle_kennung || null\n} } }];"
+      }
+    },
+    {
+      "id": "ki-anfrage",
+      "name": "KI-Anfrage bauen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Baut die Anfrage an das Modell. Bewusst hier und nicht als Ausdruck im\n// HTTP-Knoten: n8n-Ausdruecke beherrschen kein Template-Literal, und der\n// Systemtext braucht das heutige Datum.\nconst anfrage = $('POST aufgabe').first().json.body;\n\nconst schema = {\n  type: 'object',\n  properties: {\n    titel:      { type: 'string', maxLength: 80 },\n    bereich:    { type: 'string' },\n    faellig_am: { type: ['string', 'null'] },\n    aufwand:    { type: 'string', enum: ['kurz', 'mittel', 'gross'] },\n    notiz:      { type: ['string', 'null'] },\n    status:     { type: 'string', enum: ['offen', 'wartet'] },\n    wartet_auf: { type: ['string', 'null'] }\n  },\n  required: ['titel', 'bereich', 'faellig_am', 'aufwand', 'notiz', 'status', 'wartet_auf'],\n  additionalProperties: false\n};\n\nconst heute = $now.toFormat('yyyy-MM-dd');\nconst wochentag = $now.setLocale('de').toFormat('cccc');\n\nconst system = [\n  'Du ordnest zugerufene Aufgaben ein. Heute ist ' + heute + ', ein ' + wochentag + '.',\n  'Regeln:',\n  '- titel: der naechste konkrete Schritt als Handlung, hoechstens 80 Zeichen. Nicht das Thema nennen, sondern was zu tun ist.',\n  '- faellig_am: nur wenn der Zuruf eine Frist nennt, als JJJJ-MM-TT. Ein Wochentag meint den naechsten solchen Tag. Steht keine Frist da, null. Erfinde keine Frist.',\n  '- status: \"wartet\", wenn der Zuruf beschreibt, dass auf jemand anderen gewartet wird, sonst \"offen\".',\n  '- wartet_auf: bei \"wartet\" auf wen oder was, sonst null.',\n  '- aufwand: \"kurz\" unter 15 Minuten, sonst \"mittel\" oder \"gross\".',\n  '- bereich: kurzer Name wie \"Arbeit\", \"Privat\", \"Verein\", \"Technik\". Wenn unklar: \"Unsortiert\".',\n  '- notiz: zusaetzlicher Kontext aus dem Zuruf, sonst null.'\n].join('\\n');\n\nreturn [{ json: { anfrage: {\n  model: 'claude-opus-5-5',\n  max_tokens: 16000,\n  output_config: { effort: 'low', format: { type: 'json_schema', schema: schema } },\n  system: system,\n  messages: [{ role: 'user', content: anfrage.original }]\n} } }];"
+      }
+    },
+    {
+      "id": "ausfall-txt",
+      "name": "Ausfall-Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        420
+      ],
+      "parameters": {
+        "jsCode": "// Die Datenbank war nicht erreichbar. Der Zuruf darf nicht verloren gehen:\n// er geht als Nachricht zurueck und bleibt damit im Telegram-Verlauf.\n// Zusaetzlich steht er in der Ausfuehrungshistorie von n8n.\nconst rumpf = $('POST aufgabe').first().json.body || {};\nconst roh = rumpf.original || JSON.stringify(rumpf.felder || rumpf);\nreturn [{ json: {\n  chat_id: <TELEGRAM_CHAT_ID>,\n  text: 'Konnte gerade nicht gespeichert werden (Datenbank nicht erreichbar).\\n'\n      + 'Der Zuruf ist nicht verloren, schick ihn einfach noch einmal:\\n\\n' + roh\n} }];"
+      }
+    },
+    {
+      "id": "ausfall-tg",
+      "name": "Ausfall melden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        420
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "ausfall-aw",
+      "name": "Antwort Ausfall",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, fehler: 'Datenbank nicht erreichbar, der Zuruf wurde per Telegram zurueckgemeldet' }) }}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    }
+  ],
+  "connections": {
+    "GET aufgaben": {
+      "main": [
+        [
+          {
+            "node": "Dashboard-Stand holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dashboard-Stand holen": {
+      "main": [
+        [
+          {
+            "node": "Antwort lesen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST aufgabe": {
+      "main": [
+        [
+          {
+            "node": "Hat Rohtext?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgabe anlegen": {
+      "main": [
+        [
+          {
+            "node": "Antwort anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ausfall-Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST aufgabe aktion": {
+      "main": [
+        [
+          {
+            "node": "Aktion ausfuehren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aktion ausfuehren": {
+      "main": [
+        [
+          {
+            "node": "Antwort Aktion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hat Rohtext?": {
+      "main": [
+        [
+          {
+            "node": "KI-Anfrage bauen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aufgabe anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KI einordnen": {
+      "main": [
+        [
+          {
+            "node": "Rumpf aus KI-Antwort",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rumpf ohne KI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rumpf aus KI-Antwort": {
+      "main": [
+        [
+          {
+            "node": "Aufgabe anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rumpf ohne KI": {
+      "main": [
+        [
+          {
+            "node": "Aufgabe anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KI-Anfrage bauen": {
+      "main": [
+        [
+          {
+            "node": "KI einordnen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ausfall-Text": {
+      "main": [
+        [
+          {
+            "node": "Ausfall melden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ausfall melden": {
+      "main": [
+        [
+          {
+            "node": "Antwort Ausfall",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin"
+  }
+}

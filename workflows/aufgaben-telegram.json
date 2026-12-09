@@ -1,0 +1,701 @@
+{
+  "id": "<WORKFLOW_ID>",
+  "name": "aufgaben-telegram",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "tg-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "knopf-aus",
+      "name": "Knopf auswerten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Zerlegt die Knopfdaten \"aktion:id\" aus der Telegram-Rueckmeldung.\nconst cq = $input.first().json.callback_query;\nconst teile = String(cq.data || '').split(':');\nreturn [{ json: {\n  aktion: teile[0] || '',\n  aufgabe_id: teile[1] || '',\n  chat_id: cq.message.chat.id,\n  message_id: cq.message.message_id,\n  callback_id: cq.id,\n  alter_text: cq.message.text || ''\n} }];"
+      }
+    },
+    {
+      "id": "knopf-api",
+      "name": "Aktion an die Schnittstelle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://n8n.example.com/webhook/v1/aufgabe/aktion",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.aufgabe_id, aktion: $json.aktion }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "knopf-txt",
+      "name": "Knopf-Rueckmeldung",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Die urspruengliche Nachricht wird umgeschrieben, statt eine neue zu senden:\n// sonst stehen nach fuenf Abhaken elf Nachrichten im Chat und die alten\n// Knoepfe bleiben anklickbar.\nconst erg = $input.first().json;\nconst vorher = $('Knopf auswerten').first().json;\nconst a = erg.aufgabe || {};\nconst titel = a.titel || vorher.alter_text.replace(/^\\d+\\.\\s*/, '');\nlet text;\nif (erg.ok !== true) {\n  text = '✗ ' + titel + '\\n' + (erg.fehler || 'hat nicht geklappt');\n} else if (erg.hinweis) {\n  text = '✓ ' + titel + '\\n' + erg.hinweis;\n} else if (vorher.aktion === 'erledigt') {\n  text = '✓ ' + titel;\n} else if (vorher.aktion === 'morgen') {\n  text = '→ ' + titel + '\\nauf morgen geschoben';\n} else if (vorher.aktion === 'woche') {\n  text = '→ ' + titel + '\\nauf nächste Woche geschoben';\n} else {\n  text = titel + '\\n' + vorher.aktion;\n}\nreturn [{ json: { chat_id: vorher.chat_id, message_id: vorher.message_id,\n                  callback_id: vorher.callback_id, text: text } }];"
+      }
+    },
+    {
+      "id": "erf-api",
+      "name": "Zuruf an die Schnittstelle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        900,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://n8n.example.com/webhook/v1/aufgabe",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "erf-txt",
+      "name": "Erfassungs-Rueckmeldung",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        440
+      ],
+      "parameters": {
+        "jsCode": "// Rueckmeldung nach dem Erfassen: zeigt die erkannte Deutung, damit\n// sofort auffaellt, wenn etwas falsch eingeordnet wurde.\nconst erg = $input.first().json;\nconst quelle = $('Telegram Trigger').first().json;\nconst chat_id = quelle.message.chat.id;\n\nif (erg.ok !== true) {\n  return [{ json: { chat_id: chat_id, text: 'Nicht erfasst: ' + (erg.fehler || 'unbekannter Fehler') } }];\n}\nconst a = erg.aufgabe || {};\nconst zeilen = [];\nzeilen.push((a.eingeordnet ? 'Notiert: ' : 'Notiert, aber nicht eingeordnet: ') + a.titel);\nconst teile = [];\nif (a.bereich && a.bereich !== 'Unsortiert') teile.push(a.bereich);\nif (a.faellig_am) teile.push('Frist ' + a.faellig_am.split('-').reverse().slice(0, 2).join('.') + '.');\nif (a.aufwand) teile.push(a.aufwand);\nif (a.status === 'wartet') teile.push('wartet auf ' + (a.wartet_auf || '?'));\nif (teile.length) zeilen.push(teile.join(' · '));\nif (erg.hinweis === 'bereits erfasst') zeilen.push('(war schon erfasst)');\nreturn [{ json: { chat_id: chat_id, text: zeilen.join('\\n') } }];"
+      }
+    },
+    {
+      "id": "erf-send",
+      "name": "Deutung senden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        440
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "sw-art",
+      "name": "Welche Art?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        240
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "knopf",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ !!$json.callback_query }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "befehl",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ (($json.message && $json.message.text) || '').startsWith('/') }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "sprache",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ !!($json.message && $json.message.voice) }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "zuruf"
+        }
+      }
+    },
+    {
+      "id": "hilfe-txt",
+      "name": "Hilfe-Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Befehle wie /start sind keine Aufgaben. Sie bekommen eine kurze Hilfe.\nconst q = $input.first().json;\nconst text = [\n  'Schick mir einfach, was zu tun ist - als Nachricht oder Sprachnachricht.',\n  'Ich notiere es, formuliere den naechsten Schritt und ordne Bereich, Frist und Aufwand ein.',\n  '',\n  'Jeden Morgen um 6:30 kommt die Liste fuer den Tag. Dort hakst du mit den Knoepfen ab',\n  'oder schiebst eine Aufgabe auf morgen oder auf naechste Woche.'\n].join('\\n');\nreturn [{ json: { chat_id: q.message.chat.id, text: text } }];"
+      }
+    },
+    {
+      "id": "zuruf-vor",
+      "name": "Zuruf vorbereiten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        440
+      ],
+      "parameters": {
+        "jsCode": "// Textnachricht zu einem Zuruf aufbereiten. Eine Bildunterschrift zaehlt\n// mit; kommt gar kein Text an (Foto, Sticker, Standort), sagt der Bot das.\nconst q = $input.first().json;\nconst text = ((q.message && (q.message.text || q.message.caption)) || '').trim();\nif (!text) {\n  return [{ json: {\n    nur_hinweis: true,\n    chat_id: q.message.chat.id,\n    text: 'Damit kann ich nichts anfangen. Schick mir Text oder eine Sprachnachricht.'\n  } }];\n}\nreturn [{ json: {\n  original: text,\n  quelle: 'telegram',\n  quelle_kennung: 'tg-' + q.update_id\n} }];"
+      }
+    },
+    {
+      "id": "sprach-datei",
+      "name": "Sprachdatei holen",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        680
+      ],
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.voice.file_id }}",
+        "download": true
+      }
+    },
+    {
+      "id": "transkribieren",
+      "name": "Transkribieren",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        660,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "model",
+              "value": "whisper-1"
+            },
+            {
+              "name": "language",
+              "value": "de"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "sprach-vor",
+      "name": "Sprache vorbereiten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "onError": "continueErrorOutput",
+      "position": [
+        880,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Transkribierte Sprachnachricht zu einem Zuruf aufbereiten.\nconst quelle = $('Telegram Trigger').first().json;\nconst text = ($input.first().json.text || '').trim();\nif (!text) {\n  throw new Error('Transkription ohne Text');\n}\nreturn [{ json: {\n  original: text,\n  quelle: 'telegram',\n  quelle_kennung: 'tg-' + quelle.update_id\n} }];"
+      }
+    },
+    {
+      "id": "sprach-fehler",
+      "name": "Sprache nicht verstanden",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        800
+      ],
+      "parameters": {
+        "jsCode": "// Die Transkription hat nicht geklappt. Die Aufgabe wird trotzdem angelegt,\n// mit Verweis auf die Telegram-Nachricht zum Nachhoeren (Spec 9).\nconst quelle = $('Telegram Trigger').first().json;\nconst kennung = quelle.message.message_id;\nreturn [{ json: {\n  felder: {\n    titel: '[Sprachnachricht nicht verstanden]',\n    original: '[Sprachnachricht nicht verstanden]',\n    notiz: 'Telegram-Nachricht ' + kennung + ' nachhoeren',\n    bereich: 'Unsortiert',\n    eingeordnet: false\n  },\n  quelle: 'telegram',\n  quelle_kennung: 'tg-' + quelle.update_id\n} }];"
+      }
+    },
+    {
+      "id": "wache",
+      "name": "Nur eigener Chat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        240
+      ],
+      "parameters": {
+        "jsCode": "// Nur Nachrichten aus dem eigenen Chat. Wer den Bot-Namen kennt, koennte\n// sonst Aufgaben in die Liste schreiben; jeder Zuruf kostet einen Modellaufruf.\nconst u = $input.first().json;\nconst chat = (u.message && u.message.chat && u.message.chat.id)\n          || (u.callback_query && u.callback_query.message && u.callback_query.message.chat.id);\nif (chat !== <TELEGRAM_CHAT_ID>) {\n  return [];   // stillschweigend verwerfen\n}\nreturn [{ json: u }];"
+      }
+    },
+    {
+      "id": "umschreiben",
+      "name": "Nachricht umschreiben",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        1320,
+        120
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "messageType": "text",
+        "chatId": "={{ $json.chat_id }}",
+        "messageId": "={{ $json.message_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "bestaetigen",
+      "name": "Knopf bestaetigen",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1540,
+        120
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Knopf-Rueckmeldung').first().json.callback_id }}",
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "hinweis",
+      "name": "Hinweis senden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        620
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "if-text",
+      "name": "Text dabei?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        440
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "t1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ !$json.nur_hinweis }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rueckfall",
+      "name": "Rueckfall-Antwort",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        320
+      ],
+      "parameters": {
+        "chatId": "={{ $('Knopf-Rueckmeldung').first().json.chat_id }}",
+        "text": "={{ $('Knopf-Rueckmeldung').first().json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Nur eigener Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knopf auswerten": {
+      "main": [
+        [
+          {
+            "node": "Aktion an die Schnittstelle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aktion an die Schnittstelle": {
+      "main": [
+        [
+          {
+            "node": "Knopf-Rueckmeldung",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knopf-Rueckmeldung": {
+      "main": [
+        [
+          {
+            "node": "Nachricht umschreiben",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zuruf an die Schnittstelle": {
+      "main": [
+        [
+          {
+            "node": "Erfassungs-Rueckmeldung",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Erfassungs-Rueckmeldung": {
+      "main": [
+        [
+          {
+            "node": "Deutung senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Welche Art?": {
+      "main": [
+        [
+          {
+            "node": "Knopf auswerten",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hilfe-Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sprachdatei holen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Zuruf vorbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hilfe-Text": {
+      "main": [
+        [
+          {
+            "node": "Deutung senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zuruf vorbereiten": {
+      "main": [
+        [
+          {
+            "node": "Text dabei?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sprachdatei holen": {
+      "main": [
+        [
+          {
+            "node": "Transkribieren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transkribieren": {
+      "main": [
+        [
+          {
+            "node": "Sprache vorbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sprache nicht verstanden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sprache vorbereiten": {
+      "main": [
+        [
+          {
+            "node": "Zuruf an die Schnittstelle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sprache nicht verstanden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sprache nicht verstanden": {
+      "main": [
+        [
+          {
+            "node": "Zuruf an die Schnittstelle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nur eigener Chat": {
+      "main": [
+        [
+          {
+            "node": "Welche Art?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text dabei?": {
+      "main": [
+        [
+          {
+            "node": "Zuruf an die Schnittstelle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hinweis senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nachricht umschreiben": {
+      "main": [
+        [
+          {
+            "node": "Knopf bestaetigen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rueckfall-Antwort",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rueckfall-Antwort": {
+      "main": [
+        [
+          {
+            "node": "Knopf bestaetigen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Berlin"
+  }
+}

@@ -1,0 +1,49 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aufgaben
+          POSTGRES_PASSWORD: aufgaben
+          POSTGRES_DB: aufgaben
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aufgaben -d aufgaben"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: aufgaben
+      PGPASSWORD: aufgaben
+      PGDATABASE: aufgaben
+      PGTZ: Europe/Berlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Shell-Skripte prüfen
+        run: shellcheck tests/*.sh scripts/*.sh
+      - name: Darstellungslogik des Dashboards
+        run: node --test tests/logik.test.mjs
+      - name: Schema und Funktionen einspielen
+        run: bash scripts/einspielen.sh
+      - name: Gruppenregeln und Zeitzone
+        run: bash tests/regeln.sh
+      - name: Schnittstellenfunktionen
+        run: bash tests/funktionen.sh
+      - name: Impulstexte
+        run: bash tests/impuls.sh
+      - name: Rangvergabe (nur Logik, ohne Modellaufruf)
+        run: bash tests/sql-pruefung.sh tests/bewerten.sql

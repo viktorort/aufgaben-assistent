@@ -1,0 +1,254 @@
+{
+  "id": "<WORKFLOW_ID>",
+  "name": "aufgaben-impuls-woche",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "plan-mo",
+      "name": "Montag 7:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "plan-fr",
+      "name": "Freitag 17:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 17 * * 5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hand",
+      "name": "Von Hand ausloesen",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/impuls-woche",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "art",
+      "name": "Art bestimmen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// Welche Art Wochennachricht? Aus dem Rumpf, sonst aus dem Wochentag:\n// Montag ist der Plan, Freitag der Rueckblick.\nconst rumpf = $input.first().json.body || {};\nlet art = rumpf.art;\nif (!art) {\n  const tag = $now.weekday; // 1 = Montag, 5 = Freitag\n  art = (tag === 5) ? 'freitag' : 'montag';\n}\nreturn [{ json: { art: art } }];"
+      }
+    },
+    {
+      "id": "holen",
+      "name": "Impuls holen",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        460,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select impuls_woche($1) as impuls",
+        "options": {
+          "queryReplacement": "={{ [$json.art] }}"
+        }
+      }
+    },
+    {
+      "id": "uebersicht",
+      "name": "Uebersicht senden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        680,
+        160
+      ],
+      "parameters": {
+        "chatId": "<TELEGRAM_CHAT_ID>",
+        "text": "={{ $json.impuls.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "teilen",
+      "name": "Aufgaben aufteilen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// Je Aufgabe ein Item: der Telegram-Knoten sendet dann eine eigene\n// Nachricht mit drei Knoepfen. Ohne Aufgaben entstehen keine Items und\n// der Knoten laeuft nicht.\nconst impuls = $('Impuls holen').first().json.impuls || {};\nreturn (impuls.aufgaben || []).map(a => ({ json: a }));"
+      }
+    },
+    {
+      "id": "knopf-nachricht-senden",
+      "name": "Knopf-Nachricht senden",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        160
+      ],
+      "parameters": {
+        "chatId": "<TELEGRAM_CHAT_ID>",
+        "text": "={{ $json.nr + '. ' + $json.titel }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "erledigt",
+                    "additionalFields": {
+                      "callback_data": "={{ 'erledigt:' + $json.id }}"
+                    }
+                  },
+                  {
+                    "text": "morgen",
+                    "additionalFields": {
+                      "callback_data": "={{ 'morgen:' + $json.id }}"
+                    }
+                  },
+                  {
+                    "text": "Woche",
+                    "additionalFields": {
+                      "callback_data": "={{ 'woche:' + $json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Montag 7:00": {
+      "main": [
+        [
+          {
+            "node": "Art bestimmen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Freitag 17:00": {
+      "main": [
+        [
+          {
+            "node": "Art bestimmen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Von Hand ausloesen": {
+      "main": [
+        [
+          {
+            "node": "Art bestimmen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Art bestimmen": {
+      "main": [
+        [
+          {
+            "node": "Impuls holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Impuls holen": {
+      "main": [
+        [
+          {
+            "node": "Uebersicht senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uebersicht senden": {
+      "main": [
+        [
+          {
+            "node": "Aufgaben aufteilen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgaben aufteilen": {
+      "main": [
+        [
+          {
+            "node": "Knopf-Nachricht senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Berlin"
+  }
+}

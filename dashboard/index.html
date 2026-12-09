@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Was ansteht</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M3 8.5l3.2 3.2L13 5%27 fill=%27none%27 stroke=%27%231F4E6B%27 stroke-width=%272%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<main>
+  <header>
+    <form id="erfassen" autocomplete="off">
+      <input id="zuruf" type="text" name="zuruf" placeholder="Was ist zu tun?"
+             aria-label="Neue Aufgabe" maxlength="500">
+      <button type="submit">Notieren</button>
+    </form>
+    <div id="drang" class="drang" hidden></div>
+    <p id="stand" class="stand" hidden></p>
+  </header>
+
+  <div id="liste" aria-live="polite"></div>
+
+  <p id="meldung" class="meldung" hidden></p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
